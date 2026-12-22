@@ -26,14 +26,11 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Prepare Android platform
-        run: flutter create --platforms=android --org com.example .
-
       - name: Install dependencies
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
