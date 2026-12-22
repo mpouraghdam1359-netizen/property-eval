@@ -1,0 +1,11 @@
+{
+  "name": "اپلیکیشن ارزیابی ملک",
+  "short_name": "ارزیابی ملک",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#245B78",
+  "theme_color": "#245B78",
+  "description": "اپلیکیشن آفلاین ارزیابی ملک و محاسبه ارزش برآوردی",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

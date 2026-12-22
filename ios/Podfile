@@ -1,0 +1,35 @@
+# Uncomment this line to define a global platform for your project
+platform :ios, '12.0'
+
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.join(File.dirname(__FILE__), 'Flutter', 'generated_xcode_build_settings.xcconfig')
+  raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first" unless File.exist?(generated_xcode_build_settings_path)
+
+  File.open(generated_xcode_build_settings_path) do |line|
+    return line[/'+/].strip if line.include?('FLUTTER_ROOT =')
+  end
+end
+
+target 'Flutter' do
+  use_frameworks! :linkage => :static
+  pod 'Flutter', :path => flutter_root
+end
+
+target 'Runner' do
+  use_frameworks! :linkage => :static
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+  end
+end
