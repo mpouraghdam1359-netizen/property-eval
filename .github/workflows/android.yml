@@ -23,6 +23,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.24.5"
           channel: stable
           cache: true
 
@@ -30,10 +31,11 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release --android-skip-build-dependency-validation
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: property-evaluation-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
