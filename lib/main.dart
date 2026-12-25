@@ -286,7 +286,7 @@ class _CalculationScreenState extends State<CalculationScreen> {
   Future<void> _editDeductions() async {
     final edited = await showDialog<List<DeductionItem>>(
       context: context,
-      builder: (_) => _DeductionEditorDialog(items: _items.map((e) => e.copy()).toList()),
+      builder: (_) => DeductionEditorDialog(items: _items.map((e) => e.copy()).toList()),
     );
     if (edited == null || !mounted) return;
     
@@ -622,7 +622,8 @@ class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
   Future<void> _editItem(DeductionItem item) async {
     final nameCtrl = TextEditingController(text: item.label);
     final percentCtrl = TextEditingController(text: item.percent.toString());
-    final result = await showDialog<(String, double)>(
+    
+    final result = await showDialog<MapEntry<String, double>>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(item.label.isEmpty ? 'افزودن کسر' : 'ویرایش کسر'),
@@ -637,7 +638,7 @@ class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
             final name = nameCtrl.text.trim();
             final percent = parseNumber(percentCtrl.text);
             if (name.isEmpty || percent == null || percent < 0 || percent > 100) return;
-            Navigator.pop(context, (name, percent));
+            Navigator.pop(context, MapEntry(name, percent));
           }, child: const Text('ذخیره')),
         ],
       ),
@@ -646,8 +647,8 @@ class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
     percentCtrl.dispose();
     if (result == null) return;
     setState(() {
-      item.label = result.$1;
-      item.percent = result.$2;
+      item.label = result.key;
+      item.percent = result.value;
     });
   }
 
@@ -659,7 +660,7 @@ class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('مدیریت کسورات'),
+        title: const TestTitleWidget('مدیریت کسورات'),
         content: SizedBox(
           width: double.maxFinite,
           child: ListView(
@@ -681,4 +682,12 @@ class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
           FilledButton(onPressed: () => Navigator.pop(context, _items), child: const Text('ثبت تغییرات')),
         ],
       );
+}
+
+class TestTitleWidget extends StatelessWidget {
+  final String text;
+  const TestTitleWidget(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(text);
 }
