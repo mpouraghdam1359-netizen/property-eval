@@ -286,14 +286,18 @@ class _CalculationScreenState extends State<CalculationScreen> {
   Future<void> _editDeductions() async {
     final edited = await showDialog<List<DeductionItem>>(
       context: context,
-      builder: (_) => DeductionEditorDialog(items: _items.map((e) => e.copy()).toList()),
+      builder: (_) => _DeductionEditorDialog(items: _items.map((e) => e.copy()).toList()),
     );
     if (edited == null || !mounted) return;
-    setState(() {
-      _items = edited;
-      _reportText = '';
+    
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      setState(() {
+        _items = edited;
+        _reportText = '';
+      });
+      await _persistItems();
     });
-    await _persistItems();
   }
 
   void _calculate() {
@@ -355,7 +359,6 @@ class _CalculationScreenState extends State<CalculationScreen> {
     setState(() => _reportText = buffer.toString());
   }
 
-  // Profile details are loaded independently; report fields are intentionally optional.
   String _profileName() => _profile?.expertName.isNotEmpty == true ? _profile!.expertName : 'ثبت نشده';
   String _profilePhone() => _profile?.expertPhone.isNotEmpty == true ? _profile!.expertPhone : 'ثبت نشده';
   String _profileAddress() => _profile?.address.isNotEmpty == true ? _profile!.address : 'ثبت نشده';
