@@ -258,7 +258,8 @@ class _ActivationGateState extends State<ActivationGate> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F4F8),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.pad(BorderSide(color: Colors.blueGrey.shade200)),
+                        // درست:
+                        border: Border.all(color: Colors.blueGrey.shade200),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
