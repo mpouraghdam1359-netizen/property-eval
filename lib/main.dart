@@ -155,7 +155,7 @@ class PureSha256 {
 }
 
 class LicenseManager {
-  static const String _secret = 'SATTCO_PROPERTY_EVAL_SECRET_KEY_2024';
+  static const String _secret = 'SATTCO_PROPERTY_EVAL_SECRET_KEY_2026';
   static const String _prefsKeyActive = 'app_is_licensed_v1';
   static const String _prefsKeyId = 'app_device_id_v1';
 
