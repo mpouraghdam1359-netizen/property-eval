@@ -13,6 +13,8 @@ dependencies:
   path_provider: ^2.1.2
   share_plus: ^7.2.1
   image_picker: ^1.0.7
+  crypto: ^3.0.3
+  device_info_plus: ^9.1.2
 
 dev_dependencies:
   flutter_test:
