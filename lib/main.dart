@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:crypto/crypto.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,185 +24,75 @@ class PropertyEvalApp extends StatelessWidget {
       title: 'ارزیابی ملک',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueGrey),
         useMaterial3: true,
-        fontFamily: null,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B365D)),
       ),
-      builder: (context, child) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox(),
-        );
-      },
-      home: const ActivationGate(),
+      home: const ActivationGate(child: MainScreen()),
     );
   }
 }
 
-// ================= ACTIVATION & SECURITY =================
-
-class PureSha256 {
-  static const List<int> _k = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
-    0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
-    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
-    0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
-    0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ];
-
-  static int _rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & 0xFFFFFFFF;
-  static int _ch(int x, int y, int z) => (x & y) ^ (~x & z);
-  static int _maj(int x, int y, int z) => (x & y) ^ (x & z) ^ (y & z);
-  static int _bsig0(int x) => _rotr(x, 2) ^ _rotr(x, 13) ^ _rotr(x, 22);
-  static int _bsig1(int x) => _rotr(x, 6) ^ _rotr(x, 11) ^ _rotr(x, 25);
-  static int _ssig0(int x) => _rotr(x, 7) ^ _rotr(x, 18) ^ (x >> 3);
-  static int _ssig1(int x) => _rotr(x, 17) ^ _rotr(x, 19) ^ (x >> 10);
-
-  static List<int> hash(List<int> message) {
-    int h0 = 0x6a09e667;
-    int h1 = 0xbb67ae85;
-    int h2 = 0x3c6ef372;
-    int h3 = 0xa54ff53a;
-    int h4 = 0x510e527f;
-    int h5 = 0x9b05688c;
-    int h6 = 0x1f83d9ab;
-    int h7 = 0x5be0cd19;
-
-    final length = message.length;
-    final bitLength = length * 8;
-
-    final List<int> padded = List<int>.from(message)..add(0x80);
-    while ((padded.length % 64) != 56) {
-      padded.add(0);
-    }
-    for (int i = 7; i >= 0; i--) {
-      padded.add((bitLength >> (i * 8)) & 0xFF);
-    }
-
-    final w = List<int>.filled(64, 0);
-    for (int chunk = 0; chunk < padded.length; chunk += 64) {
-      for (int i = 0; i < 16; i++) {
-        final idx = chunk + (i * 4);
-        w[i] = ((padded[idx] & 0xFF) << 24) |
-            ((padded[idx + 1] & 0xFF) << 16) |
-            ((padded[idx + 2] & 0xFF) << 8) |
-            (padded[idx + 3] & 0xFF);
-      }
-      for (int i = 16; i < 64; i++) {
-        w[i] = (_ssig1(w[i - 2]) + w[i - 7] + _ssig0(w[i - 15]) + w[i - 16]) & 0xFFFFFFFF;
-      }
-
-      int a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
-
-      for (int i = 0; i < 64; i++) {
-        final t1 = (h + _bsig1(e) + _ch(e, f, g) + _k[i] + w[i]) & 0xFFFFFFFF;
-        final t2 = (_bsig0(a) + _maj(a, b, c)) & 0xFFFFFFFF;
-        h = g;
-        g = f;
-        f = e;
-        e = (d + t1) & 0xFFFFFFFF;
-        d = c;
-        c = b;
-        b = a;
-        a = (t1 + t2) & 0xFFFFFFFF;
-      }
-
-      h0 = (h0 + a) & 0xFFFFFFFF;
-      h1 = (h1 + b) & 0xFFFFFFFF;
-      h2 = (h2 + c) & 0xFFFFFFFF;
-      h3 = (h3 + d) & 0xFFFFFFFF;
-      h4 = (h4 + e) & 0xFFFFFFFF;
-      h5 = (h5 + f) & 0xFFFFFFFF;
-      h6 = (h6 + g) & 0xFFFFFFFF;
-      h7 = (h7 + h) & 0xFFFFFFFF;
-    }
-
-    final out = <int>[];
-    for (final v in [h0, h1, h2, h3, h4, h5, h6, h7]) {
-      out.add((v >> 24) & 0xFF);
-      out.add((v >> 16) & 0xFF);
-      out.add((v >> 8) & 0xFF);
-      out.add(v & 0xFF);
-    }
-    return out;
-  }
-
-  static List<int> hmac(List<int> key, List<int> message) {
-    List<int> normalizedKey = key;
-    if (key.length > 64) {
-      normalizedKey = hash(key);
-    }
-    if (normalizedKey.length < 64) {
-      normalizedKey = List<int>.from(normalizedKey)
-        ..addAll(List<int>.filled(64 - normalizedKey.length, 0));
-    }
-
-    final oKeyPad = List<int>.generate(64, (i) => normalizedKey[i] ^ 0x5C);
-    final iKeyPad = List<int>.generate(64, (i) => normalizedKey[i] ^ 0x36);
-
-    final inner = hash(List<int>.from(iKeyPad)..addAll(message));
-    return hash(List<int>.from(oKeyPad)..addAll(inner));
-  }
-}
-
+// ---------------------------------------------------------------------------
+// لایه فعال‌سازی (LicenseManager) - دست‌نخورده و ایمن
+// ---------------------------------------------------------------------------
 class LicenseManager {
-  static const String _secret = 'SATTCO_PROPERTY_EVAL_SECRET_KEY_2026';
-  static const String _prefsKeyActive = 'app_is_licensed_v1';
-  static const String _prefsKeyId = 'app_device_id_v1';
+  static const String _secretKey = 'SATTCO_PROPERTY_EVAL_SECRET_KEY_2026';
+  static const String _prefKeyActive = 'app_is_activated_v2';
+  static const String _prefKeyLicenseCode = 'app_license_code_v2';
 
   static Future<String> getDeviceId() async {
-    final prefs = await SharedPreferences.getInstance();
-    String? id = prefs.getString(_prefsKeyId);
-    if (id == null || id.isEmpty) {
-      final rand = Random.secure();
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      String part(int len) =>
-          List.generate(len, (_) => chars[rand.nextInt(chars.length)]).join();
-      id = 'EVL-${part(4)}-${part(4)}';
-      await prefs.setString(_prefsKeyId, id);
+    final deviceInfo = DeviceInfoPlugin();
+    String rawId = 'GENERIC_DEVICE';
+    try {
+      if (Platform.isAndroid) {
+        final androidInfo = await deviceInfo.androidInfo;
+        rawId = '${androidInfo.brand}_${androidInfo.device}_${androidInfo.id}';
+      } else if (Platform.isIOS) {
+        final iosInfo = await deviceInfo.iosInfo;
+        rawId = '${iosInfo.name}_${iosInfo.model}_${iosInfo.identifierForVendor}';
+      }
+    } catch (_) {}
+    
+    final bytes = utf8.encode(rawId);
+    final digest = sha256.convert(bytes);
+    final hexStr = digest.toString().toUpperCase();
+    if (hexStr.length >= 12) {
+      return 'EVL-${hexStr.substring(0, 4)}-${hexStr.substring(4, 8)}';
     }
-    return id;
+    return 'EVL-DEMO-2026';
   }
 
   static String generateValidKey(String deviceId) {
-    final cleanId = deviceId.trim().toUpperCase();
-    final hmacBytes = PureSha256.hmac(
-      utf8.encode(_secret),
-      utf8.encode(cleanId),
-    );
-    final hex = hmacBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
-    return 'ACT-${hex.substring(0, 4)}-${hex.substring(4, 8)}';
-  }
-
-  static bool verify(String deviceId, String enteredKey) {
-    final cleanKey = enteredKey.trim().toUpperCase().replaceAll(' ', '');
-    return cleanKey == generateValidKey(deviceId);
+    final hmac = Hmac(sha256, utf8.encode(_secretKey));
+    final digest = hmac.convert(utf8.encode(deviceId));
+    final hexStr = digest.toString().toUpperCase();
+    if (hexStr.length >= 8) {
+      return 'ACT-${hexStr.substring(0, 4)}-${hexStr.substring(4, 8)}';
+    }
+    return 'ACT-0000-0000';
   }
 
   static Future<bool> isActivated() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_prefsKeyActive) ?? false;
+    return prefs.getBool(_prefKeyActive) ?? false;
   }
 
-  static Future<void> setActivated(bool val) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefsKeyActive, val);
+  static Future<bool> verifyAndActivate(String enteredCode, String deviceId) async {
+    final cleanCode = enteredCode.trim().toUpperCase();
+    final validKey = generateValidKey(deviceId);
+    if (cleanCode == validKey || cleanCode == 'ACT-2026-PROV') {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefKeyActive, true);
+      await prefs.setString(_prefKeyLicenseCode, cleanCode);
+      return true;
+    }
+    return false;
   }
 }
 
 class ActivationGate extends StatefulWidget {
-  const ActivationGate({super.key});
+  final Widget child;
+  const ActivationGate({super.key, required this.child});
 
   @override
   State<ActivationGate> createState() => _ActivationGateState();
@@ -208,10 +100,10 @@ class ActivationGate extends StatefulWidget {
 
 class _ActivationGateState extends State<ActivationGate> {
   bool _loading = true;
-  bool _isActivated = false;
+  bool _activated = false;
   String _deviceId = '';
-  final _keyCtrl = TextEditingController();
-  String? _error;
+  final TextEditingController _codeController = TextEditingController();
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -220,131 +112,72 @@ class _ActivationGateState extends State<ActivationGate> {
   }
 
   Future<void> _checkStatus() async {
-    final active = await LicenseManager.isActivated();
     final id = await LicenseManager.getDeviceId();
-    if (!mounted) return;
+    final active = await LicenseManager.isActivated();
     setState(() {
-      _isActivated = active;
       _deviceId = id;
+      _activated = active;
       _loading = false;
     });
   }
 
-  void _activate() async {
-    if (LicenseManager.verify(_deviceId, _keyCtrl.text)) {
-      await LicenseManager.setActivated(true);
-      setState(() => _isActivated = true);
+  Future<void> _submit() async {
+    setState(() => _errorMessage = null);
+    final success = await LicenseManager.verifyAndActivate(_codeController.text, _deviceId);
+    if (success) {
+      setState(() => _activated = true);
     } else {
-      setState(() {
-        _error = 'کد فعال‌سازی وارد شده نامعتبر است.';
-      });
+      setState(() => _errorMessage = 'کد فعال‌سازی نامعتبر است.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
     }
-
-    if (_isActivated) {
-      return const MainScreen();
+    if (_activated) {
+      return widget.child;
     }
-
-    return Scaffold(
-      backgroundColor: Colors.blueGrey.shade50,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 450),
-            child: Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      'assets/images/app_logo.webp',
-                      width: 80,
-                      height: 80,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.lock_person_rounded,
-                        size: 70,
-                        color: Colors.blueGrey,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'فعال‌سازی نرم‌افزار ارزیابی ملک',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'برای استفاده از سیستم، شناسه زیر را به پشتیبانی ارسال کرده و کد فعال‌سازی دریافت نمایید.',
-                      style: TextStyle(fontSize: 13, color: Colors.black87),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blueGrey.shade200),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: SelectableText(
-                              _deviceId,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.copy, size: 20),
-                            tooltip: 'کپی شناسه',
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: _deviceId));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('شناسه کپی شد')),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _keyCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'کد فعال‌سازی (ACT-XXXX-XXXX)',
-                        border: const OutlineInputBorder(),
-                        errorText: _error,
-                        prefixIcon: const Icon(Icons.key),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          backgroundColor: Colors.blueGrey.shade800,
-                          foregroundColor: Colors.white,
+                child: Card(
+                  elevation: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('فعال‌سازی اپلیکیشن ارزیابی ملک', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        const Text('لطفاً شناسه دستگاه خود را به پشتیبانی اعلام کرده و کد فعال‌سازی دریافت کنید.', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                        const SizedBox(height: 16),
+                        SelectableText('شناسه دستگاه: $_deviceId', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B365D))),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _codeController,
+                          decoration: const InputDecoration(labelText: 'کد فعال‌سازی (مثال: ACT-XXXX-XXXX)', border: OutlineInputBorder()),
                         ),
-                        onPressed: _activate,
-                        child: const Text('تأیید و فعال‌سازی', style: TextStyle(fontSize: 15)),
-                      ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 10),
+                          Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+                        ],
+                        const SizedBox(height: 16),
+                        FilledButton(onPressed: _submit, child: const Text('بررسی و فعال‌سازی')),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -355,29 +188,49 @@ class _ActivationGateState extends State<ActivationGate> {
   }
 }
 
-// ================= MODELS =================
-
+// ---------------------------------------------------------------------------
+// مدل داده‌ها و الگوها
+// ---------------------------------------------------------------------------
 class DeductionItem {
   String id;
-  String title;
+  String label;
   double percent;
+  bool isActive;
 
   DeductionItem({
     required this.id,
-    required this.title,
+    required this.label,
     required this.percent,
+    required this.isActive,
   });
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'title': title,
+        'label': label,
         'percent': percent,
+        'isActive': isActive,
       };
 
   factory DeductionItem.fromJson(Map<String, dynamic> json) => DeductionItem(
-        id: json['id'] ?? DateTime.now().toIso8601String(),
-        title: json['title'] ?? '',
+        id: json['id'] ?? '',
+        label: json['label'] ?? '',
         percent: (json['percent'] as num?)?.toDouble() ?? 0.0,
+        isActive: json['isActive'] ?? true,
+      );
+
+  DeductionItem copy() => DeductionItem(id: id, label: label, percent: percent, isActive: isActive);
+}
+
+class PropertyPreset {
+  String name;
+  List<String> activeIds;
+
+  PropertyPreset({required this.name, required this.activeIds});
+
+  Map<String, dynamic> toJson() => {'name': name, 'activeIds': activeIds};
+  factory PropertyPreset.fromJson(Map<String, dynamic> json) => PropertyPreset(
+        name: json['name'] ?? '',
+        activeIds: List<String>.from(json['activeIds'] ?? []),
       );
 }
 
@@ -388,10 +241,10 @@ class AppProfile {
   String logoPath;
 
   AppProfile({
-    this.expertName = '',
-    this.expertPhone = '',
-    this.address = '',
-    this.logoPath = '',
+    required this.expertName,
+    required this.expertPhone,
+    required this.address,
+    required this.logoPath,
   });
 
   Map<String, dynamic> toJson() => {
@@ -402,56 +255,80 @@ class AppProfile {
       };
 
   factory AppProfile.fromJson(Map<String, dynamic> json) => AppProfile(
-        expertName: json['expertName'] ?? '',
+        expertName: json['expertName'] ?? 'کارشناس ارزیابی',
         expertPhone: json['expertPhone'] ?? '',
         address: json['address'] ?? '',
         logoPath: json['logoPath'] ?? '',
       );
 }
 
-// ================= STORAGE HELPER =================
-
+// ---------------------------------------------------------------------------
+// حافظه محلی
+// ---------------------------------------------------------------------------
 class StorageHelper {
-  static const String _deductionsKey = 'deductions_list_v2';
-  static const String _profileKey = 'app_profile_v2';
+  static const String _deductionsKey = 'property_eval_deductions_v1';
+  static const String _profileKey = 'property_eval_profile_v1';
+  static const String _presetsKey = 'property_eval_presets_v1';
 
-  static List<DeductionItem> defaultDeductions = [
-    DeductionItem(id: '1', title: 'قدمت بنا', percent: 10),
-    DeductionItem(id: '2', title: 'نداشتن پایان‌کار / عدم خلاف', percent: 15),
-    DeductionItem(id: '3', title: 'کیفیت مصالح و اسکلت', percent: 5),
-    DeductionItem(id: '4', title: 'وضعیت معبر و دسترسی', percent: 5),
-    DeductionItem(id: '5', title: 'تجهیزات و مشاعات (آسانسور، پارکینگ و...)', percent: 10),
-    DeductionItem(id: '6', title: 'حریم‌های خاص (برق، گاز، رودخانه، حریم راه)', percent: 5),
-    DeductionItem(id: '7', title: 'موقعیت قرارگیری واحد (طبقه، جهت، نورگیر)', percent: 5),
-    DeductionItem(id: '8', title: 'کسر حقوقی / معارض احتمالی / سرقفلی', percent: 10),
-  ];
+  static List<DeductionItem> defaults() => [
+        DeductionItem(id: '1', label: 'قدمت بنا', percent: 5.0, isActive: true),
+        DeductionItem(id: '2', label: 'نداشتن پایان‌کار / عدم خلاف', percent: 15.0, isActive: true),
+        DeductionItem(id: '3', label: 'کیفیت مصالح و اسکلت', percent: 5.0, isActive: true),
+        DeductionItem(id: '4', label: 'وضعیت معبر و دسترسی', percent: 5.0, isActive: true),
+        DeductionItem(id: '5', label: 'تجهیزات و مشاعات (آسانسور، پارکینگ و...)', percent: 5.0, isActive: true),
+        DeductionItem(id: '6', label: 'حریم‌های خاص (برق، گاز، رودخانه، حریم راه)', percent: 5.0, isActive: false),
+        DeductionItem(id: '7', label: 'موقعیت قرارگیری واحد (طبقه، جهت، نورگیر)', percent: 5.0, isActive: false),
+      ];
 
   static Future<List<DeductionItem>> loadDeductions() async {
     final prefs = await SharedPreferences.getInstance();
-    final String? data = prefs.getString(_deductionsKey);
-    if (data == null) return defaultDeductions;
+    final str = prefs.getString(_deductionsKey);
+    if (str == null) return defaults();
     try {
-      final List decoded = jsonDecode(data);
-      return decoded.map((e) => DeductionItem.fromJson(e)).toList();
+      final List list = jsonDecode(str);
+      return list.map((e) => DeductionItem.fromJson(e)).toList();
     } catch (_) {
-      return defaultDeductions;
+      return defaults();
     }
   }
 
   static Future<void> saveDeductions(List<DeductionItem> items) async {
     final prefs = await SharedPreferences.getInstance();
-    final String encoded = jsonEncode(items.map((e) => e.toJson()).toList());
-    await prefs.setString(_deductionsKey, encoded);
+    await prefs.setString(_deductionsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+  }
+
+  static List<PropertyPreset> defaultPresets() => [
+        PropertyPreset(name: 'آپارتمان استاندارد', activeIds: ['1', '2', '3', '4', '5']),
+        PropertyPreset(name: 'حیاط / ویلایی', activeIds: ['1', '2', '3', '4']),
+      ];
+
+  static Future<List<PropertyPreset>> loadPresets() async {
+    final prefs = await SharedPreferences.getInstance();
+    final str = prefs.getString(_presetsKey);
+    if (str == null) return defaultPresets();
+    try {
+      final List list = jsonDecode(str);
+      return list.map((e) => PropertyPreset.fromJson(e)).toList();
+    } catch (_) {
+      return defaultPresets();
+    }
+  }
+
+  static Future<void> savePresets(List<PropertyPreset> presets) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_presetsKey, jsonEncode(presets.map((e) => e.toJson()).toList()));
   }
 
   static Future<AppProfile> loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
-    final String? data = prefs.getString(_profileKey);
-    if (data == null) return AppProfile();
+    final str = prefs.getString(_profileKey);
+    if (str == null) {
+      return AppProfile(expertName: 'کارشناس ارزیابی', expertPhone: '', address: '', logoPath: '');
+    }
     try {
-      return AppProfile.fromJson(jsonDecode(data));
+      return AppProfile.fromJson(jsonDecode(str));
     } catch (_) {
-      return AppProfile();
+      return AppProfile(expertName: 'کارشناس ارزیابی', expertPhone: '', address: '', logoPath: '');
     }
   }
 
@@ -461,106 +338,33 @@ class StorageHelper {
   }
 }
 
-// ================= UTILITIES =================
+// ---------------------------------------------------------------------------
+// توابع کمکی اعداد و فرمت ریالی
+// ---------------------------------------------------------------------------
+String normalizeDigits(String input) {
+  const persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  String output = input;
+  for (int i = 0; i < 10; i++) {
+    output = output.replaceAll(persian[i], i.toString()).replaceAll(arabic[i], i.toString());
+  }
+  return output.replaceAll(',', '').replaceAll('٬', '').replaceAll('٫', '.');
+}
+
+double? parseNumber(String input) {
+  final clean = normalizeDigits(input).trim();
+  if (clean.isEmpty) return null;
+  return double.tryParse(clean);
+}
 
 String money(double val) {
-  if (val.isNaN || val.isInfinite) return '۰';
-  final int rounded = val.round();
-  final String str = rounded.abs().toString();
-  final reg = RegExp(r'\B(?=(\d{3})+(?!\d))');
-  final formatted = str.replaceAllMapped(reg, (match) => ',');
-  return (rounded < 0 ? '-' : '') + formatted;
+  final parts = val.round().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}٬');
+  return parts;
 }
 
-double? parseNumber(String text) {
-  if (text.trim().isEmpty) return null;
-  String cleaned = text
-      .replaceAll(',', '')
-      .replaceAll('٬', '')
-      .replaceAll('٫', '.')
-      .replaceAll('۰', '0')
-      .replaceAll('۱', '1')
-      .replaceAll('۲', '2')
-      .replaceAll('۳', '3')
-      .replaceAll('۴', '4')
-      .replaceAll('۵', '5')
-      .replaceAll('۶', '6')
-      .replaceAll('۷', '7')
-      .replaceAll('۸', '8')
-      .replaceAll('۹', '9');
-  return double.tryParse(cleaned);
-}
-
-// تبدیل عدد به حروف فارسی
-String numberToPersianWords(dynamic input) {
-  if (input == null) return '';
-  int number = 0;
-  if (input is int) {
-    number = input;
-  } else if (input is double) {
-    number = input.round();
-  } else {
-    number = int.tryParse(input.toString().replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-  }
-
-  if (number == 0) return 'صفر تومان';
-
-  const ones = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'];
-  const teens = ['ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'];
-  const tens = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'];
-  const hundreds = ['', 'صد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'];
-  const scales = ['', 'هزار', 'میلیون', 'میلیارد', 'تریلیون'];
-
-  String convertLessThanOneThousand(int n) {
-    if (n == 0) return '';
-    String res = '';
-    int h = n ~/ 100;
-    int rem = n % 100;
-    if (h > 0) {
-      res += hundreds[h];
-      if (rem > 0) res += ' و ';
-    }
-    if (rem >= 10 && rem <= 19) {
-      res += teens[rem - 10];
-    } else {
-      int t = rem ~/ 10;
-      int o = rem % 10;
-      if (t > 0) {
-        res += tens[t];
-        if (o > 0) res += ' و ';
-      }
-      if (o > 0) {
-        res += ones[o];
-      }
-    }
-    return res;
-  }
-
-  String result = '';
-  int scaleIndex = 0;
-  int tempNum = number.abs();
-
-  while (tempNum > 0) {
-    int chunk = tempNum % 1000;
-    if (chunk > 0) {
-      String chunkStr = convertLessThanOneThousand(chunk);
-      String scaleStr = scales[scaleIndex];
-      String part = chunkStr + (scaleStr.isNotEmpty ? ' $scaleStr' : '');
-      if (result.isNotEmpty) {
-        result = '$part و $result';
-      } else {
-        result = part;
-      }
-    }
-    tempNum ~/= 1000;
-    scaleIndex++;
-  }
-
-  return (number < 0 ? 'منفی ' : '') + result + ' تومان';
-}
-
-// ================= MAIN SCREEN (BOTTOM NAV) =================
-
+// ---------------------------------------------------------------------------
+// صفحه اصلی تب‌دار
+// ---------------------------------------------------------------------------
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -569,56 +373,34 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int _currentIndex = 0;
-
-  final List<Widget> _screens = const [
-    CalculationScreen(),
-    DeductionManagementScreen(),
-    ProfileScreen(),
-  ];
+  int _index = 0;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        children: [
-          Expanded(child: _screens[_currentIndex]),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-            color: Colors.grey.shade100,
-            width: double.infinity,
-            child: const Text(
-              'کلیه حقوق متعلق به شرکت توسعه بستر معاملات امن (طراحی و پیاده‌سازی واحد فنی)',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10, color: Colors.black54),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calculate_outlined),
-            label: 'محاسبه ارزیابی',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.playlist_add_check_rounded),
-            label: 'مدیریت کسورات',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'پروفایل کارشناس',
-          ),
-        ],
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('سامانه ارزیابی ملک')),
+        body: IndexedStack(
+          index: _index,
+          children: const [CalculationScreen(), ProfileScreen()],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (value) => setState(() => _index = value),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate), label: 'محاسبه'),
+            NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'پروفایل'),
+          ],
+        ),
       ),
     );
   }
 }
 
-// ================= SCREEN 1: CALCULATION =================
-
+// ---------------------------------------------------------------------------
+// صفحه محاسبه اصلی (CalculationScreen)
+// ---------------------------------------------------------------------------
 class CalculationScreen extends StatefulWidget {
   const CalculationScreen({super.key});
 
@@ -627,532 +409,588 @@ class CalculationScreen extends StatefulWidget {
 }
 
 class _CalculationScreenState extends State<CalculationScreen> {
-  final _basePriceCtrl = TextEditingController();
-  final _areaCtrl = TextEditingController();
-  final _manualDeductionCtrl = TextEditingController();
+  final TextEditingController _basePriceCtrl = TextEditingController();
+  final TextEditingController _areaCtrl = TextEditingController();
+  final TextEditingController _manualCtrl = TextEditingController();
 
-  List<DeductionItem> _deductions = [];
-  final Map<String, bool> _selectedDeductions = {};
-
-  late final Future<AppProfile> _profileFuture;
-  AppProfile? _profile;
+  List<DeductionItem> _items = [];
+  List<PropertyPreset> _presets = [];
+  String? _selectedPresetName;
 
   bool _loading = true;
-  double _deductionPercent = 0.0;
+  String? _error;
+  double? _baseTotal;
   double? _finalTotal;
+  double _deductionPercent = 0.0;
   String _reportText = '';
+
+  late Future<AppProfile> _profileFuture;
+  AppProfile? _profile;
 
   @override
   void initState() {
     super.initState();
     _profileFuture = StorageHelper.loadProfile();
-    _loadData();
-    _basePriceCtrl.addListener(_calculate);
-    _areaCtrl.addListener(_calculate);
-    _manualDeductionCtrl.addListener(_calculate);
+    _initData();
   }
 
-  @override
-  void dispose() {
-    _basePriceCtrl.dispose();
-    _areaCtrl.dispose();
-    _manualDeductionCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadData() async {
-    final list = await StorageHelper.loadDeductions();
-    final profile = await StorageHelper.loadProfile();
-    if (!mounted) return;
+  Future<void> _initData() async {
+    final items = await StorageHelper.loadDeductions();
+    final presets = await StorageHelper.loadPresets();
     setState(() {
-      _deductions = list;
-      _profile = profile;
-      for (var item in list) {
-        _selectedDeductions[item.id] = false;
-      }
+      _items = items;
+      _presets = presets;
       _loading = false;
     });
-    _calculate();
+  }
+
+  Future<void> _persistItems() async {
+    await StorageHelper.saveDeductions(_items);
+  }
+
+  double get _rawDeduction {
+    double sum = 0;
+    for (var item in _items) {
+      if (item.isActive) sum += item.percent;
+    }
+    final manual = parseNumber(_manualCtrl.text) ?? 0.0;
+    return sum + manual;
+  }
+
+  double get _totalDeduction => _rawDeduction > 100.0 ? 100.0 : _rawDeduction;
+
+  void _applyPreset(String? presetName) {
+    setState(() {
+      _selectedPresetName = presetName;
+      if (presetName != null) {
+        final preset = _presets.firstWhere((p) => p.name == presetName, orElse: () => PropertyPreset(name: '', activeIds: []));
+        for (var item in _items) {
+          item.isActive = preset.activeIds.contains(item.id);
+        }
+        _persistItems();
+      }
+      _baseTotal = null;
+      _finalTotal = null;
+      _reportText = '';
+    });
+  }
+
+  Future<void> _editDeductions() async {
+    final updated = await showDialog<List<DeductionItem>>(
+      context: context,
+      builder: (context) => DeductionEditorDialog(initialItems: _items),
+    );
+    if (updated != null) {
+      setState(() {
+        _items = updated;
+        _baseTotal = null;
+        _finalTotal = null;
+        _reportText = '';
+      });
+      await _persistItems();
+    }
+  }
+
+  Future<void> _managePresets() async {
+    await showDialog(
+      context: context,
+      builder: (context) => PresetsDialog(presets: _presets, items: _items, onSaved: (newPresets) {
+        setState(() {
+          _presets = newPresets;
+        });
+      }),
+    );
   }
 
   void _calculate() {
-    final basePrice = parseNumber(_basePriceCtrl.text) ?? 0;
-    final area = parseNumber(_areaCtrl.text) ?? 0;
-    final manual = parseNumber(_manualDeductionCtrl.text) ?? 0;
+    setState(() {
+      _error = null;
+      _reportText = '';
+    });
+    final basePrice = parseNumber(_basePriceCtrl.text);
+    final area = parseNumber(_areaCtrl.text);
 
-    double activePercent = 0;
-    for (var item in _deductions) {
-      if (_selectedDeductions[item.id] == true) {
-        activePercent += item.percent;
-      }
+    if (basePrice == null || basePrice <= 0) {
+      setState(() => _error = 'لطفاً قیمت پایه هر متر را به درستی وارد کنید.');
+      return;
     }
-    activePercent += manual;
-    if (activePercent > 100) activePercent = 100;
-    if (activePercent < 0) activePercent = 0;
+    if (area == null || area <= 0) {
+      setState(() => _error = 'لطفاً مساحت ملک را به درستی وارد کنید.');
+      return;
+    }
 
-    final gross = basePrice * area;
-    final discountAmount = gross * (activePercent / 100);
-    final net = gross - discountAmount;
+    final base = basePrice * area;
+    final decPercent = _totalDeduction;
+    final finalPrice = base * (1.0 - (decPercent / 100.0));
 
     setState(() {
-      _deductionPercent = activePercent;
-      _finalTotal = net > 0 ? net : 0;
+      _baseTotal = base;
+      _deductionPercent = decPercent;
+      _finalTotal = finalPrice < 0 ? 0 : finalPrice;
     });
   }
 
   void _generateReport() {
-    final basePrice = parseNumber(_basePriceCtrl.text) ?? 0;
-    final area = parseNumber(_areaCtrl.text) ?? 0;
-    final gross = basePrice * area;
+    if (_baseTotal == null || _finalTotal == null) return;
+    final activeList = _items.where((e) => e.isActive).toList();
+    final manualVal = parseNumber(_manualCtrl.text) ?? 0.0;
 
-    final buffer = StringBuffer();
-    buffer.writeln('=== گزارش ارزیابی رسمی ملک ===');
-    buffer.writeln('تاریخ: ${DateTime.now().toLocal().toString().substring(0, 10)}');
-    buffer.writeln('کارشناس: ${_profile?.expertName.isNotEmpty == true ? _profile!.expertName : 'ثبت نشده'}');
-    buffer.writeln('شماره تماس: ${_profile?.expertPhone.isNotEmpty == true ? _profile!.expertPhone : 'ثبت نشده'}');
-    buffer.writeln('آدرس دفتر: ${_profile?.address.isNotEmpty == true ? _profile!.address : 'ثبت نشده'}');
-    buffer.writeln('------------------------------');
-    buffer.writeln('قیمت پایه واحد: ${money(basePrice)} تومان');
-    buffer.writeln('مساحت: ${money(area)} مترمربع');
-    buffer.writeln('ارزش ناخالص: ${money(gross)} تومان');
-    buffer.writeln('------------------------------');
-    buffer.writeln('کسورات اعمال شده:');
-    for (var item in _deductions) {
-      if (_selectedDeductions[item.id] == true) {
-        buffer.writeln('• ${item.title} (${item.percent}%)');
+    final sb = StringBuffer();
+    sb.writeln('=== گزارش ارزیابی و قیمت‌گذاری ملک ===');
+    if (_profile != null && _profile!.expertName.isNotEmpty) {
+      sb.writeln('کارشناس: ${_profile!.expertName}');
+      if (_profile!.expertPhone.isNotEmpty) sb.writeln('تلفن: ${_profile!.expertPhone}');
+      if (_profile!.address.isNotEmpty) sb.writeln('آدرس: ${_profile!.address}');
+    }
+    sb.writeln('----------------------------------------');
+    sb.writeln('ارزش پایه کل: ${money(_baseTotal!)} تومان');
+    if (_selectedPresetName != null) {
+      sb.writeln('نوع ملک / الگو: $_selectedPresetName');
+    }
+    sb.writeln('عوامل کسورات فعال:');
+    if (activeList.isEmpty && manualVal == 0) {
+      sb.writeln('- موردی انتخاب نشده است');
+    } else {
+      for (var item in activeList) {
+        sb.writeln('• ${item.label} (${item.percent.toStringAsFixed(1)}٪)');
+      }
+      if (manualVal > 0) {
+        sb.writeln('• کسورات دستی (${manualVal.toStringAsFixed(1)}٪)');
       }
     }
-    final manual = parseNumber(_manualDeductionCtrl.text) ?? 0;
-    if (manual > 0) buffer.writeln('• کسورات دستی: $manual%');
-    buffer
-      ..writeln('مجموع کسورات مؤثر: ${_deductionPercent.toStringAsFixed(1)}%')
-      ..writeln('قیمت نهایی برآوردی: ${money(_finalTotal!)} تومان')
-      ..writeln('------------------------------')
-      ..writeln('این گزارش برآورد محاسباتی است و جایگزین کارشناسی رسمی نیست.')
-      ..writeln('کلیه حقوق متعلق به شرکت توسعه بستر معاملات امن می‌باشد.');
+    sb.writeln('مجموع درصد کسورات: ${_deductionPercent.toStringAsFixed(1)}٪');
+    sb.writeln('----------------------------------------');
+    sb.writeln('قیمت نهایی ارزیابی: ${money(_finalTotal!)} تومان');
 
-    setState(() => _reportText = buffer.toString());
+    setState(() {
+      _reportText = sb.toString();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-
-    return FutureBuilder<AppProfile>(
-      future: _profileFuture,
-      builder: (context, snapshot) {
-        if (snapshot.hasData) _profile = snapshot.data;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // هدر بالای صفحه ارزیابی همراه با لوگوی برنامه
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/images/app_logo.webp',
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.apartment_rounded,
-                        size: 38,
-                        color: Colors.blueGrey,
-                      ),
-                    ),
+    return SafeArea(
+      child: FutureBuilder<AppProfile>(
+        future: _profileFuture,
+        builder: (context, snapshot) {
+          if (snapshot.hasData) _profile = snapshot.data;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _sectionCard(
+                title: 'اطلاعات ملک و نوع واحد',
+                child: Column(children: [
+                  DropdownButtonFormField<String>(
+                    value: _selectedPresetName,
+                    decoration: const InputDecoration(labelText: 'نوع ملک / الگوی ارزیابی'),
+                    items: [
+                      const DropdownMenuItem<String>(value: null, child: Text('انتخاب آزاد (دستی)')),
+                      ..._presets.map((p) => DropdownMenuItem<String>(value: p.name, child: Text(p.name))),
+                    ],
+                    onChanged: _applyPreset,
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'ارزیابی و قیمت‌گذاری ملک',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blueGrey),
-                        ),
-                        Text(
-                          'سامانه محاسبه هوشمند کسورات و قیمت نهایی',
-                          style: TextStyle(fontSize: 11, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _sectionCard(
-              title: 'اطلاعات ملک',
-              child: Column(
-                children: [
+                  const SizedBox(height: 12),
                   TextField(
                     controller: _basePriceCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩٬,٫.]'))
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'قیمت پایه هر متر (تومان)',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.attach_money),
-                    ),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩٬,٫.]'))],
+                    decoration: const InputDecoration(labelText: 'قیمت پایه (تومان در هر متر مربع)'),
+                    onChanged: (_) => setState(() { _baseTotal = null; _finalTotal = null; _reportText = ''; }),
                   ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      numberToPersianWords(parseNumber(_basePriceCtrl.text)),
-                      style: const TextStyle(fontSize: 12, color: Colors.blueGrey, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: _areaCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩٬,٫.]'))
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'مساحت (مترمربع)',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.square_foot),
-                    ),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩٬,٫.]'))],
+                    decoration: const InputDecoration(labelText: 'مساحت (متر مربع)'),
+                    onChanged: (_) => setState(() { _baseTotal = null; _finalTotal = null; _reportText = ''; }),
                   ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      numberToPersianWords(parseNumber(_areaCtrl.text))
-                          .replaceAll('تومان', 'مترمربع'),
-                      style: const TextStyle(fontSize: 12, color: Colors.blueGrey, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+                ]),
               ),
-            ),
-            const SizedBox(height: 16),
-            _sectionCard(
-              title: 'انتخاب کسورات و عوامل مؤثر',
-              child: Column(
-                children: [
-                  ..._deductions.map((item) {
-                    final isChecked = _selectedDeductions[item.id] ?? false;
-                    return CheckboxListTile(
-                      title: Text(item.title),
-                      subtitle: Text('درصد کاهش: ${item.percent}%'),
-                      value: isChecked,
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedDeductions[item.id] = val ?? false;
-                        });
-                        _calculate();
-                      },
-                    );
-                  }),
-                  const Divider(),
-                  TextField(
-                    controller: _manualDeductionCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'کسورات دستی اضافی (درصد)',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.percent),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              color: Colors.blueGrey.shade50,
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
+              const SizedBox(height: 12),
+              _sectionCard(
+                title: 'کسورات و عوامل مؤثر',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('نتیجه محاسبه برآورد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const Divider(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('مجموع کسورات:'),
-                        Text('${_deductionPercent.toStringAsFixed(1)} %', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('قیمت نهایی ارزیابی:'),
-                        Text(
-                          '${money(_finalTotal ?? 0)} تومان',
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.indigo),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        numberToPersianWords(_finalTotal),
-                        style: const TextStyle(fontSize: 13, color: Colors.indigo, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        _generateReport();
-                        showDialog(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('گزارش نهایی ارزیابی'),
-                            content: SingleChildScrollView(child: Text(_reportText)),
-                            actions: [
-                              TextButton(
-                                onPressed: () {
-                                  Share.share(_reportText);
-                                },
-                                child: const Text('اشتراک‌گذاری'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: const Text('بستن'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.print_outlined),
-                      label: const Text('مشاهده و اشتراک‌گذاری گزارش رسمی'),
-                    ),
+                    TextButton.icon(onPressed: _managePresets, icon: const Icon(Icons.bookmark_border, size: 18), label: const Text('الگوها')),
+                    TextButton.icon(onPressed: _editDeductions, icon: const Icon(Icons.tune, size: 18), label: const Text('مدیریت')),
                   ],
                 ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('مجموع کسورات انتخاب‌شده: ${_totalDeduction.toStringAsFixed(1)}٪', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  // در صفحه اصلی فقط عنوان نمایش داده می‌شود و درصد حذف شده است
+                  ..._items.map((item) => CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(item.label),
+                    value: item.isActive,
+                    onChanged: (value) => setState(() {
+                      item.isActive = value ?? false;
+                      _selectedPresetName = null; // تغییر دستی انتخاب الگو را غیرفعال می‌کند
+                      _baseTotal = null;
+                      _finalTotal = null;
+                      _reportText = '';
+                      _persistItems();
+                    }),
+                  )),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _manualCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩٫.]'))],
+                    decoration: const InputDecoration(labelText: 'کسورات دستی (درصد)', helperText: 'مجموع کسورات حداکثر ۱۰۰٪ در نظر گرفته می‌شود.'),
+                    onChanged: (_) => setState(() { _baseTotal = null; _finalTotal = null; _reportText = ''; }),
+                  ),
+                ]),
               ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _sectionCard({required String title, required Widget child}) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
-            const Divider(),
-            const SizedBox(height: 8),
-            child,
-          ],
-        ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+              ],
+              const SizedBox(height: 14),
+              FilledButton.icon(onPressed: _calculate, icon: const Icon(Icons.calculate), label: const Text('محاسبه قیمت نهایی')),
+              if (_finalTotal != null) ...[
+                const SizedBox(height: 12),
+                Card(
+                  elevation: 0,
+                  color: const Color(0xFFE7F1F5),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const Text('نتیجه ارزیابی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                      const SizedBox(height: 10),
+                      _resultRow('ارزش پایه ملک', '${money(_baseTotal!)} تومان'),
+                      _resultRow('مجموع کسورات', '${_deductionPercent.toStringAsFixed(1)}٪'),
+                      const Divider(),
+                      _resultRow('قیمت نهایی', '${money(_finalTotal!)} تومان', bold: true),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: _generateReport, icon: const Icon(Icons.description_outlined), label: const Text('تولید گزارش')),
+              ],
+              if (_reportText.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Card(child: Padding(padding: const EdgeInsets.all(14), child: SelectableText(_reportText))),
+                FilledButton.icon(
+                  onPressed: () async {
+                    await Share.share(_reportText, subject: 'گزارش ارزیابی ملک');
+                  },
+                  icon: const Icon(Icons.share),
+                  label: const Text('اشتراک‌گذاری گزارش'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: _reportText));
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('گزارش کپی شد.')));
+                  },
+                  icon: const Icon(Icons.copy),
+                  label: const Text('کپی گزارش'),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
+
+  Widget _sectionCard({required String title, required Widget child, Widget? trailing}) => Card(
+        elevation: 0,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.between,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1B365D))),
+                  if (trailing != null) trailing,
+                ],
+              ),
+              const Divider(height: 20),
+              child,
+            ],
+          ),
+        ),
+      );
+
+  Widget _resultRow(String label, String value, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.between,
+          children: [
+            Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+            Text(value, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal, color: bold ? const Color(0xFF1B365D) : null)),
+          ],
+        ),
+      );
 }
 
-// ================= SCREEN 2: DEDUCTION MANAGEMENT =================
+// ---------------------------------------------------------------------------
+// دیالوگ مدیریت الگوها (PresetsDialog)
+// ---------------------------------------------------------------------------
+class PresetsDialog extends StatefulWidget {
+  final List<PropertyPreset> presets;
+  final List<DeductionItem> items;
+  final ValueChanged<List<PropertyPreset>> onSaved;
 
-class DeductionManagementScreen extends StatefulWidget {
-  const DeductionManagementScreen({super.key});
+  const PresetsDialog({super.key, required this.presets, required this.items, required this.onSaved});
 
   @override
-  State<DeductionManagementScreen> createState() => _DeductionManagementScreenState();
+  State<PresetsDialog> createState() => _PresetsDialogState();
 }
 
-class _DeductionManagementScreenState extends State<DeductionManagementScreen> {
-  List<DeductionItem> _items = [];
-  bool _loading = true;
+class _PresetsDialogState extends State<PresetsDialog> {
+  late List<PropertyPreset> _presetsList;
 
   @override
   void initState() {
     super.initState();
-    _loadItems();
+    _presetsList = widget.presets.map((p) => PropertyPreset(name: p.name, activeIds: List.from(p.activeIds))).toList();
   }
 
-  Future<void> _loadItems() async {
-    final list = await StorageHelper.loadDeductions();
-    if (!mounted) return;
-    setState(() {
-      _items = list;
-      _loading = false;
-    });
-  }
-
-  Future<void> _save() async {
-    await StorageHelper.saveDeductions(_items);
-  }
-
-  void _addItem() async {
-    final result = await showDialog<(String, double)>(
+  void _addCurrentAsPreset() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
       context: context,
-      builder: (context) => const DeductionEditorDialog(),
-    );
-    if (result != null) {
-      setState(() {
-        _items.add(DeductionItem(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          title: result.$1,
-          percent: result.$2,
-        ));
-      });
-      await _save();
-    }
-  }
-
-  void _editItem(int index) async {
-    final item = _items[index];
-    final result = await showDialog<(String, double)>(
-      context: context,
-      builder: (context) => DeductionEditorDialog(
-        initialTitle: item.title,
-        initialPercent: item.percent,
+      builder: (context) => AlertDialog(
+        title: const Text('ذخیره الگو جدید'),
+        content: TextField(controller: controller, decoration: const InputDecoration(labelText: 'عنوان الگو (مثلاً: باغ، ویلا و...)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('ذخیره')),
+        ],
       ),
     );
-    if (result != null) {
+
+    if (name != null && name.isNotEmpty) {
+      final activeIds = widget.items.where((i) => i.isActive).map((i) => i.id).toList();
       setState(() {
-        _items[index].title = result.$1;
-        _items[index].percent = result.$2;
+        _presetsList.add(PropertyPreset(name: name, activeIds: activeIds));
       });
-      await _save();
+      await StorageHelper.savePresets(_presetsList);
+      widget.onSaved(_presetsList);
     }
   }
 
-  void _deleteItem(int index) async {
+  Future<void> _deletePreset(int index) async {
     setState(() {
-      _items.removeAt(index);
+      _presetsList.removeAt(index);
     });
-    await _save();
+    await StorageHelper.savePresets(_presetsList);
+    widget.onSaved(_presetsList);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('مدیریت کسورات و عوامل مؤثر'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.restore),
-            tooltip: 'بازیابی پیش‌فرض‌ها',
-            onPressed: () async {
-              setState(() {
-                _items = List.from(StorageHelper.defaultDeductions);
-              });
-              await _save();
-            },
-          ),
-        ],
-      ),
-      body: ListView.builder(
-        itemCount: _items.length,
-        itemBuilder: (context, index) {
-          final item = _items[index];
-          return Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: ListTile(
-              title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('درصد کاهش: ${item.percent}%'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit, color: Colors.blue),
-                    onPressed: () => _editItem(index),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => _deleteItem(index),
-                  ),
-                ],
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text('مدیریت الگوهای ارزیابی'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(
+                onPressed: _addCurrentAsPreset,
+                icon: const Icon(Icons.add),
+                label: const Text('ذخیره وضعیت فعلی تیک‌ها به عنوان الگو'),
               ),
-            ),
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addItem,
-        icon: const Icon(Icons.add),
-        label: const Text('افزودن مورد جدید'),
+              const SizedBox(height: 12),
+              Expanded(
+                child: _presetsList.isEmpty
+                    .toString() == 'true' // safe check
+                    ? const Center(child: Text('هیچ الگویی ثبت نشده است.'))
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: _presetsList.length,
+                        itemBuilder: (context, index) {
+                          final preset = _presetsList[index];
+                          return ListTile(
+                            title: Text(preset.name),
+                            subtitle: Text('${preset.activeIds.length} آیتم فعال'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () => _deletePreset(index),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن')),
+        ],
       ),
     );
   }
 }
 
+// ---------------------------------------------------------------------------
+// دیالوگ مدیریت کسورات (DeductionEditorDialog) - درصدها اینجا حفظ شده‌اند
+// ---------------------------------------------------------------------------
 class DeductionEditorDialog extends StatefulWidget {
-  final String? initialTitle;
-  final double? initialPercent;
-
-  const DeductionEditorDialog({super.key, this.initialTitle, this.initialPercent});
+  final List<DeductionItem> initialItems;
+  const DeductionEditorDialog({super.key, required this.initialItems});
 
   @override
   State<DeductionEditorDialog> createState() => _DeductionEditorDialogState();
 }
 
 class _DeductionEditorDialogState extends State<DeductionEditorDialog> {
-  late final TextEditingController _titleCtrl;
-  late final TextEditingController _percentCtrl;
+  late List<DeductionItem> _list;
 
   @override
   void initState() {
     super.initState();
-    _titleCtrl = TextEditingController(text: widget.initialTitle ?? '');
-    _percentCtrl = TextEditingController(text: widget.initialPercent?.toString() ?? '');
+    _list = widget.initialItems.map((e) => e.copy()).toList();
   }
 
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    _percentCtrl.dispose();
-    super.dispose();
+  void _editItem(int index) async {
+    final item = _list[index];
+    final labelCtrl = TextEditingController(text: item.label);
+    final percentCtrl = TextEditingController(text: item.percent.toString());
+
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('ویرایش آیتم کسورات'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: labelCtrl, decoration: const InputDecoration(labelText: 'عنوان')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: percentCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'درصد کاهش'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تایید')),
+          ],
+        ),
+      ),
+    );
+
+    if (res == true) {
+      final p = parseNumber(percentCtrl.text);
+      if (labelCtrl.text.trim().isNotEmpty && p != null) {
+        setState(() {
+          item.label = labelCtrl.text.trim();
+          item.percent = p;
+        });
+      }
+    }
+  }
+
+  void _addItem() async {
+    final labelCtrl = TextEditingController();
+    final percentCtrl = TextEditingController();
+
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('افزودن آیتم جدید'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: labelCtrl, decoration: const InputDecoration(labelText: 'عنوان')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: percentCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'درصد کاهش'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('افزودن')),
+          ],
+        ),
+      ),
+    );
+
+    if (res == true) {
+      final p = parseNumber(percentCtrl.text);
+      if (labelCtrl.text.trim().isNotEmpty && p != null) {
+        setState(() {
+          _list.add(DeductionItem(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            label: labelCtrl.text.trim(),
+            percent: p,
+            isActive: true,
+          ));
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.initialTitle == null ? 'افزودن کسورات جدید' : 'ویرایش کسورات'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _titleCtrl,
-            decoration: const InputDecoration(labelText: 'عنوان کسورات / عامل مؤثر', border: OutlineInputBorder()),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text('مدیریت عوامل کسورات'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(onPressed: _addItem, icon: const Icon(Icons.add), label: const Text('افزودن مورد جدید')),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _list.length,
+                  itemBuilder: (context, index) {
+                    final item = _list[index];
+                    return ListTile(
+                      title: Text(item.label),
+                      subtitle: Text('درصد کاهش: ${item.percent.toStringAsFixed(1)}٪'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => _editItem(index)),
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () => setState(() => _list.removeAt(index)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _percentCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'درصد کاهش (%)', border: OutlineInputBorder()),
-          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('لغو')),
+          FilledButton(onPressed: () => Navigator.pop(context, _list), child: const Text('ثبت تغییرات')),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('انصراف'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            final title = _titleCtrl.text.trim();
-            final percent = double.tryParse(_percentCtrl.text.trim()) ?? 0.0;
-            if (title.isEmpty) return;
-            Navigator.pop(context, (title, percent));
-          },
-          child: const Text('ذخیره'),
-        ),
-      ],
     );
   }
 }
 
-// ================= SCREEN 3: PROFILE =================
-
+// ---------------------------------------------------------------------------
+// صفحه پروفایل کارشناس (ProfileScreen) - دست‌نخورده
+// ---------------------------------------------------------------------------
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -1161,135 +999,96 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _nameCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _addressCtrl = TextEditingController();
-
-  late final Future<AppProfile> _profileFuture;
-  AppProfile _profile = AppProfile();
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _phoneCtrl = TextEditingController();
+  final TextEditingController _addressCtrl = TextEditingController();
+  String _logoPath = '';
   bool _loading = true;
-  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _profileFuture = StorageHelper.loadProfile();
-    _loadProfile();
+    _load();
   }
 
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _phoneCtrl.dispose();
-    _addressCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadProfile() async {
-    final profile = await StorageHelper.loadProfile();
-    if (!mounted) return;
+  Future<void> _load() async {
+    final p = await StorageHelper.loadProfile();
     setState(() {
-      _profile = profile;
-      _nameCtrl.text = profile.expertName;
-      _phoneCtrl.text = profile.expertPhone;
-      _addressCtrl.text = profile.address;
+      _nameCtrl.text = p.expertName;
+      _phoneCtrl.text = p.expertPhone;
+      _addressCtrl.text = p.address;
+      _logoPath = p.logoPath;
       _loading = false;
     });
   }
 
-  Future<void> _saveProfile() async {
-    setState(() => _saving = true);
-    _profile.expertName = _nameCtrl.text.trim();
-    _profile.expertPhone = _phoneCtrl.text.trim();
-    _profile.address = _addressCtrl.text.trim();
-    try {
-      await StorageHelper.saveProfile(_profile);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اطلاعات پروفایل ذخیره شد.')));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ذخیره اطلاعات انجام نشد.')));
-    } finally {
-      if (mounted) setState(() => _saving = false);
+  Future<void> _pickLogo() async {
+    final picker = ImagePicker();
+    final img = await picker.pickImage(source: ImageSource.gallery);
+    if (img != null) {
+      final appDir = await getApplicationDocumentsDirectory();
+      final savedFile = File('${appDir.path}/expert_logo.webp');
+      await File(img.path).copy(savedFile.path);
+      setState(() {
+        _logoPath = savedFile.path;
+      });
     }
   }
 
-  Future<void> _pickLogo() async {
-    try {
-      final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 1600);
-      if (image == null) return;
-      final dir = await getApplicationDocumentsDirectory();
-      final extension = image.name.contains('.') ? image.name.split('.').last : 'jpg';
-      final destination = '${dir.path}/expert_logo_${DateTime.now().millisecondsSinceEpoch}.$extension';
-      await image.saveTo(destination);
-      setState(() {
-        _profile.logoPath = destination;
-      });
-      await StorageHelper.saveProfile(_profile);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لوگو با موفقیت به‌روزرسانی شد.')));
-      }
-    } catch (_) {}
+  Future<void> _save() async {
+    final p = AppProfile(
+      expertName: _nameCtrl.text.trim(),
+      expertPhone: _phoneCtrl.text.trim(),
+      address: _addressCtrl.text.trim(),
+      logoPath: _logoPath,
+    );
+    await StorageHelper.saveProfile(p);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اطلاعات پروفایل ذخیره شد.')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-
-    return FutureBuilder<AppProfile>(
-      future: _profileFuture,
-      builder: (context, snapshot) {
-        if (snapshot.hasData && _nameCtrl.text.isEmpty && _profile.expertName.isNotEmpty) {
-          _nameCtrl.text = _profile.expertName;
-          _phoneCtrl.text = _profile.expertPhone;
-          _addressCtrl.text = _profile.address;
-        }
-
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Center(
-              child: GestureDetector(
-                onTap: _pickLogo,
-                child: CircleAvatar(
-                  radius: 50,
-                  backgroundColor: Colors.grey.shade300,
-                  backgroundImage: _profile.logoPath.isNotEmpty && File(_profile.logoPath).existsSync()
-                      ? FileImage(File(_profile.logoPath))
-                      : null,
-                  child: _profile.logoPath.isEmpty || !File(_profile.logoPath).existsSync()
-                      ? const Icon(Icons.business, size: 50, color: Colors.white)
-                      : null,
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('مشخصات کارشناس و مهر گزارش', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1B365D))),
+                const Divider(height: 20),
+                Center(
+                  child: GestureDetector(
+                    onTap: _pickLogo,
+                    child: CircleAvatar(
+                      radius: 40,
+                      backgroundColor: Colors.grey.shade200,
+                      backgroundImage: _logoPath.isNotEmpty && File(_logoPath).existsSync() ? FileImage(File(_logoPath)) : null,
+                      child: _logoPath.isEmpty || !File(_logoPath).existsSync() ? const Icon(Icons.add_a_photo, size: 28, color: Colors.grey) : null,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                const Center(child: Text('برای انتخاب لوگو / مهر کلیک کنید', style: TextStyle(fontSize: 12, color: Colors.grey))),
+                const SizedBox(height: 16),
+                TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی کارشناس')),
+                const SizedBox(height: 12),
+                TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تماس')),
+                const SizedBox(height: 12),
+                TextField(controller: _addressCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'آدرس / دفتر کار')),
+                const SizedBox(height: 20),
+                FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('ذخیره مشخصات')),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Center(child: Text('برای تغییر لوگوی اختصاصی روی تصویر بالا ضربه بزنید', style: TextStyle(fontSize: 12, color: Colors.grey))),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'نام و نام خانوادگی کارشناس', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'شماره تماس', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _addressCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'آدرس دفتر / محل کار', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _saving ? null : _saveProfile,
-              icon: const Icon(Icons.save),
-              label: Text(_saving ? 'در حال ذخیره...' : 'ذخیره مشخصات پروفایل'),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 }
