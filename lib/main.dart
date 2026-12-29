@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,7 +20,7 @@ class PropertyEvalApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ارزیابی ویژگی',
+      title: 'ارزیابی ویژگی - توسعه معاملات امن',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primarySwatch: Colors.indigo,
@@ -32,6 +31,71 @@ class PropertyEvalApp extends StatelessWidget {
       home: const ActivationWrapper(),
     );
   }
+}
+
+String money(num value) {
+  final rounded = value.round().toString();
+  final out = StringBuffer();
+  for (var i = 0; i < rounded.length; i++) {
+    out.write(rounded[i]);
+    final remaining = rounded.length - i - 1;
+    if (remaining > 0 && remaining % 3 == 0) out.write('٬');
+  }
+  return out.toString();
+}
+
+String numberToWordsPersian(num val) {
+  final n = val.round();
+  if (n == 0) return 'صفر';
+  if (n < 0) return 'منفی ${numberToWordsPersian(-n)}';
+
+  const yekan = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'];
+  const dahha = [
+    'ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'
+  ];
+  const dahgan = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'];
+  const sadgan = [
+    '', 'یکصد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'
+  ];
+  const scale = ['', 'هزار', 'میلیون', 'میلیارد', 'تریلیون'];
+
+  String threeDigitsToWords(int number) {
+    if (number == 0) return '';
+    final parts = <String>[];
+    final c = number ~/ 100;
+    final r = number % 100;
+    final b = r ~/ 10;
+    final a = r % 10;
+
+    if (c > 0) parts.add(sadgan[c]);
+    if (r >= 10 && r <= 19) {
+      parts.add(dahha[r - 10]);
+    } else {
+      if (b > 1) parts.add(dahgan[b]);
+      if (a > 0) parts.add(yekan[a]);
+    }
+    return parts.join(' و ');
+  }
+
+  var current = n;
+  var groupIndex = 0;
+  final chunks = <String>[];
+
+  while (current > 0) {
+    final chunk = current % 1000;
+    if (chunk > 0) {
+      final words = threeDigitsToWords(chunk);
+      if (groupIndex > 0) {
+        chunks.insert(0, '$words ${scale[groupIndex]}');
+      } else {
+        chunks.insert(0, words);
+      }
+    }
+    current = current ~/ 1000;
+    groupIndex++;
+  }
+
+  return chunks.join(' و ');
 }
 
 class StorageHelper {
@@ -204,12 +268,12 @@ class _ActivationScreenState extends State<ActivationScreen> {
   }
 
   String _generateValidCode(String deviceId) {
-  var keyBytes = utf8.encode(_secretKey);
-  var bytes = utf8.encode(deviceId);
-  var hmac = Hmac(sha256, keyBytes);
-  var digest = hmac.convert(bytes);
-  return digest.toString().substring(0, 8).toUpperCase();
-}
+    var keyBytes = utf8.encode(_secretKey);
+    var bytes = utf8.encode(deviceId);
+    var hmac = Hmac(sha256, keyBytes);
+    var digest = hmac.convert(bytes);
+    return digest.toString().substring(0, 8).toUpperCase();
+  }
 
   void _verifyCode() async {
     String entered = _codeController.text.trim().toUpperCase();
@@ -247,6 +311,11 @@ class _ActivationScreenState extends State<ActivationScreen> {
                     const Text(
                       'فعال‌سازی نرم‌افزار',
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.indigo),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'شرکت توسعه معاملات امن',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.indigo),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -353,7 +422,7 @@ class CalculateScreen extends StatefulWidget {
 class _CalculateScreenState extends State<CalculateScreen> {
   final TextEditingController _basePriceController = TextEditingController();
   final TextEditingController _areaController = TextEditingController();
-  
+
   List<EvaluationItem> _items = [];
   List<PropertyPreset> _presets = [];
   final Map<String, bool> _selectedStatus = {};
@@ -398,8 +467,8 @@ class _CalculateScreenState extends State<CalculateScreen> {
 
   void _calculate() {
     FocusScope.of(context).unfocus();
-    double basePrice = double.tryParse(_basePriceController.text.replaceAll(',', '')) ?? 0;
-    double area = double.tryParse(_areaController.text.replaceAll(',', '')) ?? 0;
+    double basePrice = double.tryParse(_basePriceController.text.replaceAll(',', '').replaceAll('٬', '')) ?? 0;
+    double area = double.tryParse(_areaController.text.replaceAll(',', '').replaceAll('٬', '')) ?? 0;
 
     if (basePrice <= 0 || area <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -445,7 +514,7 @@ class _CalculateScreenState extends State<CalculateScreen> {
                     .where((i) => _selectedStatus[i.name] == true)
                     .map((i) => i.name)
                     .toList();
-                
+
                 _presets.removeWhere((p) => p.name == name);
                 _presets.add(PropertyPreset(name: name, selectedItemNames: selectedNames));
                 await StorageHelper.savePresets(_presets);
@@ -466,27 +535,37 @@ class _CalculateScreenState extends State<CalculateScreen> {
   Future<void> _exportResult() async {
     if (!_isCalculated) return;
     String report = '''
+شرکت توسعه معاملات امن
 گزارش ارزیابی ملک
 ---------------------------------
-قیمت پایه هر متر: ${_basePricePerMeter.toStringAsFixed(0)} تومان
-متراژ: ${_areaController.text} متر
-قیمت کل اولیه: ${_totalOriginalPrice.toStringAsFixed(0)} تومان
-مجموع کسورات (${_totalDeductionPercent.toStringAsFixed(1)}%): ${_deductionAmount.toStringAsFixed(0)} تومان
+قیمت پایه هر متر: ${money(_basePricePerMeter)} تومان
+(${numberToWordsPersian(_basePricePerMeter)} تومان)
+متراژ: ${_areaController.text} متر مربع
+قیمت کل اولیه: ${money(_totalOriginalPrice)} تومان
+(${numberToWordsPersian(_totalOriginalPrice)} تومان)
+مجموع کسورات (${_totalDeductionPercent.toStringAsFixed(1)}%): ${money(_deductionAmount)} تومان
 ---------------------------------
-قیمت نهایی ارزیابی: ${_finalPrice.toStringAsFixed(0)} تومان
+قیمت نهایی ارزیابی: ${money(_finalPrice)} تومان
+(${numberToWordsPersian(_finalPrice)} تومان)
 ''';
 
     final directory = await getTemporaryDirectory();
     final file = File('${directory.path}/property_evaluation_report.txt');
     await file.writeAsString(report);
-    await Share.shareXFiles([XFile(file.path)], text: 'گزارش ارزیابی ملک');
+    await Share.shareXFiles([XFile(file.path)], text: 'گزارش ارزیابی ملک - توسعه معاملات امن');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سامانه محاسبه و ارزیابی ملک', style: TextStyle(color: Colors.white, fontSize: 18)),
+        title: Column(
+          children: const [
+            Text('سامانه محاسبه و ارزیابی ملک', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+            Text('شرکت توسعه معاملات امن', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          ],
+        ),
+        centerTitle: true,
         backgroundColor: Colors.indigo,
         elevation: 0,
       ),
@@ -622,15 +701,19 @@ class _CalculateScreenState extends State<CalculateScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('قیمت کل اولیه:'),
-                            Text('${_totalOriginalPrice.toStringAsFixed(0)} تومان', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            Text('${money(_totalOriginalPrice)} تومان', style: const TextStyle(fontWeight: FontWeight.bold)),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 6),
+                          child: Text('(${numberToWordsPersian(_totalOriginalPrice)} تومان)', style: TextStyle(fontSize: 12, color: Colors.indigo.shade900)),
+                        ),
+                        const SizedBox(height: 4),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('مجموع کسورات:'),
-                            Text('- ${_deductionAmount.toStringAsFixed(0)} تومان (${_totalDeductionPercent.toStringAsFixed(1)}%)', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                            Text('- ${money(_deductionAmount)} تومان (${_totalDeductionPercent.toStringAsFixed(1)}%)', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const Divider(),
@@ -638,8 +721,12 @@ class _CalculateScreenState extends State<CalculateScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('قیمت نهایی ارزیابی:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                            Text('${_finalPrice.toStringAsFixed(0)} تومان', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                            Text('${money(_finalPrice)} تومان', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
                           ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 8),
+                          child: Text('(${numberToWordsPersian(_finalPrice)} تومان)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.green)),
                         ),
                         const SizedBox(height: 16),
                         SizedBox(
