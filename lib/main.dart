@@ -757,9 +757,7 @@ class _CalculateScreenState extends State<CalculateScreen> {
           ),
         ],
       ),
-    ).then((_) {
-      presetNameController.dispose();
-    });
+    );
   }
 
   Future<void> _exportResult() async {
@@ -1277,10 +1275,7 @@ class _ItemsConfigScreenState extends State<ItemsConfigScreen> {
           ),
         ],
       ),
-    ).then((_) {
-      nameController.dispose();
-      percentController.dispose();
-    });
+    );
   }
 
   Future<void> _deleteItem(int index) async {
