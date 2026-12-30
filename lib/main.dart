@@ -106,8 +106,6 @@ String numberToWordsPersian(num val) {
   return chunks.join(' و ');
 }
 
-/// تبدیل ارقام فارسی و عربی به انگلیسی برای اینکه ورودی با صفحه‌کلید فارسی هم
-/// به‌درستی خوانده شود.
 String normalizeDigits(String value) {
   const persian = '۰۱۲۳۴۵۶۷۸۹';
   const arabic = '٠١٢٣٤٥٦٧٨٩';
@@ -711,7 +709,7 @@ class _CalculateScreenState extends State<CalculateScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('ذخیره الگوی جدید'),
         content: TextField(
           controller: presetNameController,
@@ -722,42 +720,46 @@ class _CalculateScreenState extends State<CalculateScreen> {
         actions: [
           TextButton(
             onPressed: () {
-              presetNameController.dispose();
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
             },
             child: const Text('انصراف'),
           ),
           ElevatedButton(
             onPressed: () async {
               final name = presetNameController.text.trim();
-              if (name.isNotEmpty) {
-                final selectedNames = _items
-                    .where((i) => _selectedStatus[i.name] == true)
-                    .map((i) => i.name)
-                    .toList();
+              if (name.isEmpty) return;
 
-                _presets.removeWhere((p) => p.name == name);
-                _presets.add(
-                  PropertyPreset(
-                    name: name,
-                    selectedItemNames: selectedNames,
-                  ),
-                );
-                await StorageHelper.savePresets(_presets);
-                if (!mounted) return;
-                Navigator.pop(context);
-                presetNameController.dispose();
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('الگو با موفقیت ذخیره شد.')),
-                );
-              }
+              final selectedNames = _items
+                  .where((i) => _selectedStatus[i.name] == true)
+                  .map((i) => i.name)
+                  .toList();
+
+              _presets.removeWhere((p) => p.name == name);
+              _presets.add(
+                PropertyPreset(
+                  name: name,
+                  selectedItemNames: selectedNames,
+                ),
+              );
+
+              await StorageHelper.savePresets(_presets);
+              if (!mounted) return;
+
+              Navigator.pop(dialogContext);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('الگو با موفقیت ذخیره شد.'),
+                ),
+              );
             },
             child: const Text('ذخیره'),
           ),
         ],
       ),
-    );
+    ).then((_) {
+      presetNameController.dispose();
+    });
   }
 
   Future<void> _exportResult() async {
@@ -1217,7 +1219,7 @@ class _ItemsConfigScreenState extends State<ItemsConfigScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(item == null ? 'افزودن آیتم جدید' : 'ویرایش آیتم'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1243,9 +1245,7 @@ class _ItemsConfigScreenState extends State<ItemsConfigScreen> {
         actions: [
           TextButton(
             onPressed: () {
-              nameController.dispose();
-              percentController.dispose();
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
             },
             child: const Text('انصراف'),
           ),
@@ -1254,31 +1254,33 @@ class _ItemsConfigScreenState extends State<ItemsConfigScreen> {
               final name = nameController.text.trim();
               final percent = parseNumber(percentController.text);
 
-              if (name.isNotEmpty) {
-                if (index == null) {
-                  _items.add(
-                    EvaluationItem(name: name, percentage: percent),
-                  );
-                } else {
-                  _items[index] = EvaluationItem(
-                    name: name,
-                    percentage: percent,
-                  );
-                }
+              if (name.isEmpty) return;
 
-                await StorageHelper.saveItems(_items);
-                if (!mounted) return;
-                Navigator.pop(context);
-                nameController.dispose();
-                percentController.dispose();
-                setState(() {});
+              if (index == null) {
+                _items.add(
+                  EvaluationItem(name: name, percentage: percent),
+                );
+              } else {
+                _items[index] = EvaluationItem(
+                  name: name,
+                  percentage: percent,
+                );
               }
+
+              await StorageHelper.saveItems(_items);
+              if (!mounted) return;
+
+              Navigator.pop(dialogContext);
+              setState(() {});
             },
             child: const Text('ذخیره'),
           ),
         ],
       ),
-    );
+    ).then((_) {
+      nameController.dispose();
+      percentController.dispose();
+    });
   }
 
   Future<void> _deleteItem(int index) async {
